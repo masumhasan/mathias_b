@@ -12,6 +12,7 @@ import clientChatRoutes from './routes/clientChat';
 import pagesRoutes from './routes/pages';
 import servicesRoutes from './routes/services';
 import stripeRoutes from './routes/stripe';
+import academyRoutes from './academy/routes';
 import { stripeWebhookHandler } from './routes/stripeWebhook';
 
 const app = express();
@@ -73,6 +74,7 @@ app.use('/api/client-chat', clientChatRoutes);
 app.use('/api/pages', pagesRoutes);
 app.use('/api/services', servicesRoutes);
 app.use('/api/stripe', stripeRoutes);
+app.use('/api/academy', academyRoutes);
 
 app.get('/', (_req, res) => {
   const dbState = ['disconnected', 'connected', 'connecting', 'disconnecting'];

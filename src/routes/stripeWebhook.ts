@@ -3,6 +3,7 @@ import Stripe from 'stripe';
 import { stripe, mapStripeStatus } from '../services/stripeService';
 import { User } from '../models/User';
 import { Package } from '../models/Package';
+import { fulfillSession, expireSession, handleRefund } from '../academy/services/fulfillmentService';
 
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET ?? '';
 
@@ -33,6 +34,11 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
       // ── Checkout completed ───────────────────────────────────────────────────
       case 'checkout.session.completed': {
         const session = event.data.object as Stripe.Checkout.Session;
+        // Academy one-time purchases are tagged by checkoutService; everything else is the old subscription flow.
+        if (session.metadata?.academyOrderId) {
+          await fulfillSession(session);
+          break;
+        }
         if (session.mode !== 'subscription') break;
 
         const userId = session.metadata?.userId;
@@ -124,6 +130,15 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
         await User.findByIdAndUpdate(userId, { subscriptionStatus: 'past_due' });
         break;
       }
+
+      // ── Academy: abandoned checkout / manual refund (no-ops for non-academy objects) ──
+      case 'checkout.session.expired':
+        await expireSession(event.data.object);
+        break;
+
+      case 'charge.refunded':
+        await handleRefund(event.data.object);
+        break;
 
       default:
         // Unhandled event type — acknowledged, no action needed
