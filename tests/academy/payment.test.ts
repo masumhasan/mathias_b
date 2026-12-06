@@ -41,10 +41,10 @@ const paidSession = (order: any, over: Record<string, unknown> = {}) => ({
 });
 
 let ipCounter = 0;
-async function checkout(user: TestUser, kind: string, itemId: unknown) {
+async function checkout(user: TestUser, kind: string, itemId: unknown, acceptedTerms = true) {
   // Each simulated buyer gets their own IP, like real users; one shared IP would trip the 10/min checkout limiter.
   ipCounter += 1;
-  const r = await env.call('POST', '/api/academy/checkout', { token: user.token, body: { kind, itemId: String(itemId) }, headers: { 'X-Forwarded-For': `10.9.${Math.floor(ipCounter / 250)}.${ipCounter % 250}` } });
+  const r = await env.call('POST', '/api/academy/checkout', { token: user.token, body: { kind, itemId: String(itemId), acceptedTerms }, headers: { 'X-Forwarded-For': `10.9.${Math.floor(ipCounter / 250)}.${ipCounter % 250}` } });
   const order = r.status === 201 ? await Order.findById(r.json.orderId) : null;
   return { r, order };
 }
@@ -73,6 +73,22 @@ test('checkout: needs login, hides drafts, uses the DB price and tags the order'
   assert.equal(p.metadata.academyOrderId, order?.id);
   assert.equal(order?.status, 'pending');
   assert.equal(order?.providerRef, `cs_test_${created.length}`);
+});
+
+test('checkout: paid items need the terms box ticked, and the order records what was accepted', async () => {
+  const user = await env.makeUser('user');
+  const sessionsBefore = created.length;
+  const refused = await checkout(user, 'course', courseId, false);
+  assert.equal(refused.r.status, 422);
+  assert.equal(refused.r.json.code, 'TERMS_REQUIRED');
+  assert.equal(await Order.countDocuments({ userId: user.id }), 0); // nothing created, no Stripe session opened
+  assert.equal(created.length, sessionsBefore);
+
+  const { r, order } = await checkout(user, 'course', courseId);
+  assert.equal(r.status, 201);
+  assert.ok(order?.termsAcceptedAt instanceof Date);
+  assert.match(order?.termsVersion ?? '', /^\d{4}-\d{2}$/);
+  assert.match(created[created.length - 1].custom_text.submit.message, /withdrawal/);
 });
 
 test('webhook: bad signature is rejected', async () => {
@@ -266,4 +282,41 @@ test('opening My Learning closes an abandoned checkout and survives a Stripe out
   sessionStatus = {};
   assert.equal(res.status, 200, 'page still loads');
   assert.equal((await Order.findById(pending.order?._id))?.status, 'pending');
+});
+
+test('disputes: a chargeback suspends access, winning restores it, losing keeps it revoked', async () => {
+  const user = await env.makeUser('user');
+  const { order } = await checkout(user, 'course', courseId);
+  await webhook(event('checkout.session.completed', paidSession(order)));
+  const pi = `pi_${order?.id}`;
+  const dispute = (status: string) => ({ id: 'dp_1', status, payment_intent: pi });
+  const owns = async () => (await env.call('GET', '/api/academy/me/enrollments', { token: user.token })).json.courses.length;
+  const statusNow = async () => (await Order.findById(order?._id))?.status;
+  assert.equal(await owns(), 1);
+
+  // an early-warning inquiry moves no money: access stays
+  await webhook(event('charge.dispute.created', dispute('warning_needs_response')));
+  assert.equal(await statusNow(), 'paid');
+  assert.equal(await owns(), 1);
+
+  // a real chargeback suspends access at once; replays are harmless
+  await webhook(event('charge.dispute.created', dispute('needs_response')));
+  await webhook(event('charge.dispute.updated', dispute('under_review')));
+  assert.equal(await statusNow(), 'disputed');
+  assert.equal(await owns(), 0);
+  await webhook(event('checkout.session.completed', paidSession(order))); // late replay must not re-open access
+  assert.equal(await statusNow(), 'disputed');
+  assert.equal(await owns(), 0);
+  assert.equal((await env.call('POST', `/api/academy/admin/orders/${order?.id}/refund`, { token: (await env.makeUser('admin')).token })).status, 409, 'a disputed order cannot be refunded by hand');
+
+  // won: back to paid with access
+  await webhook(event('charge.dispute.closed', dispute('won')));
+  assert.equal(await statusNow(), 'paid');
+  assert.equal(await owns(), 1);
+
+  // a second dispute that is lost: stays revoked and counts as refunded
+  await webhook(event('charge.dispute.created', dispute('needs_response')));
+  await webhook(event('charge.dispute.closed', dispute('lost')));
+  assert.equal(await statusNow(), 'refunded');
+  assert.equal(await owns(), 0);
 });

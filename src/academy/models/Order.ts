@@ -1,7 +1,8 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
 
 export type ItemKind = 'course' | 'book';
-export type OrderStatus = 'pending' | 'paid' | 'refunded' | 'failed';
+/** 'disputed' = the card holder opened a chargeback; access is suspended until Stripe closes it. */
+export type OrderStatus = 'pending' | 'paid' | 'refunded' | 'failed' | 'disputed';
 
 export interface IOrder extends Document {
   userId: Types.ObjectId;
@@ -18,6 +19,9 @@ export interface IOrder extends Document {
   invoiceRef?: string; // Stripe invoice id (created at checkout), for the buyer's PDF invoice
   status: OrderStatus;
   paidAt?: Date;
+  /** When the buyer accepted the terms and the loss of the withdrawal right, and which wording. */
+  termsAcceptedAt?: Date;
+  termsVersion?: string;
   createdAt: Date;
 }
 
@@ -43,8 +47,10 @@ const OrderSchema = new Schema<IOrder>(
     providerRef: { type: String, unique: true, sparse: true },
     paymentRef: { type: String, index: true, sparse: true },
     invoiceRef: { type: String },
-    status: { type: String, enum: ['pending', 'paid', 'refunded', 'failed'], default: 'pending', index: true },
+    status: { type: String, enum: ['pending', 'paid', 'refunded', 'failed', 'disputed'], default: 'pending', index: true },
     paidAt: { type: Date },
+    termsAcceptedAt: { type: Date },
+    termsVersion: { type: String },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

@@ -52,7 +52,8 @@ async function orderFor(session: Stripe.Checkout.Session) {
  */
 export async function fulfillSession(session: Stripe.Checkout.Session) {
   const order = await orderFor(session);
-  if (!order || order.status === 'paid' || order.status === 'refunded') return order;
+  // Only a pending order can be fulfilled: a replayed event must not re-open a refunded or disputed one.
+  if (!order || order.status !== 'pending') return order;
   // 'no_payment_required' is a 100% promo code: nothing to pay, access is still due.
   if (session.payment_status !== 'paid' && session.payment_status !== 'no_payment_required') return order;
 
@@ -109,6 +110,40 @@ export async function handleRefund(charge: Stripe.Charge): Promise<void> {
 
   const order = await Order.findOneAndUpdate({ paymentRef: pi, status: 'paid' }, { status: 'refunded' });
   if (order) await revokeOrderEnrollments(order._id);
+}
+
+/**
+ * A chargeback was opened (or escalated from an inquiry): suspend access until Stripe closes it.
+ * Early-warning inquiries (status warning_*) are only logged: no money has moved yet.
+ */
+export async function handleDisputeOpened(dispute: Stripe.Dispute): Promise<void> {
+  const pi = paymentIntentId(dispute.payment_intent);
+  if (!pi) return;
+  if (dispute.status !== 'needs_response' && dispute.status !== 'under_review') {
+    logger.info('Academy dispute inquiry noted, access unchanged', { paymentIntent: pi, status: dispute.status });
+    return;
+  }
+  const order = await Order.findOneAndUpdate({ paymentRef: pi, status: 'paid' }, { status: 'disputed' });
+  if (order) {
+    await revokeOrderEnrollments(order._id);
+    logger.warn('Academy order disputed, access suspended', { orderId: order.id as string });
+  }
+}
+
+/** Dispute closed: won (or inquiry closed) restores access; lost keeps it revoked and counts as a refund. */
+export async function handleDisputeClosed(dispute: Stripe.Dispute): Promise<void> {
+  const pi = paymentIntentId(dispute.payment_intent);
+  if (!pi) return;
+  if (dispute.status === 'lost') {
+    await Order.updateOne({ paymentRef: pi, status: 'disputed' }, { status: 'refunded' });
+    return;
+  }
+  const order = await Order.findOneAndUpdate({ paymentRef: pi, status: 'disputed' }, { status: 'paid' });
+  if (!order) return;
+  for (const item of order.items) {
+    await grantEnrollment(order.userId, item.kind, item.itemId, { orderId: order._id, source: 'purchase' });
+  }
+  logger.info('Academy dispute won, access restored', { orderId: order.id as string });
 }
 
 /**

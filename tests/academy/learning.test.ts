@@ -130,7 +130,7 @@ test('progress: position, completion, reset, validation and course percent', asy
   assert.equal(await Lesson.countDocuments({ courseId }), 4);
 
   const got = await api('GET', `/lessons/${ids.article}`, student.token);
-  assert.deepEqual(got.json.lesson.progress, { completed: true, positionSec: 42 });
+  assert.deepEqual(got.json.lesson.progress, { completed: true, positionSec: 42, checks: [] });
 
   const list = await api('GET', '/me/enrollments', student.token);
   assert.equal(list.json.courses[0].progressPct, 25);

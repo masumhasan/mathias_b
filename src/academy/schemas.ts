@@ -9,6 +9,8 @@ const objectId = z.string().min(1).max(40);
 export const CheckoutSchema = z.object({
   kind: z.enum(['course', 'book']),
   itemId: objectId,
+  /** Buyer ticked the terms + immediate-access/withdrawal box. Required for paid items only. */
+  acceptedTerms: z.boolean().optional(),
 });
 
 export const ProgressSchema = z
@@ -131,6 +133,6 @@ export const GrantSchema = z.object({
 
 export const ListQuery = z.object({
   q: str(100).optional(),
-  status: z.enum(['pending', 'paid', 'refunded', 'failed']).optional(),
+  status: z.enum(['pending', 'paid', 'refunded', 'failed', 'disputed']).optional(),
   kind: z.enum(['video', 'pdf', 'image', 'audio']).optional(),
 });

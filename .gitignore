@@ -5,8 +5,6 @@ logs/
 *.log
 npm-debug.log*
 
-.env
-.env.*
 !.env.example
 
 .DS_Store
@@ -21,3 +19,4 @@ temp_interactive_push.bat
 
 # Academy private media (never commit, never serve statically)
 uploads/
+config.bat

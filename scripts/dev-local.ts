@@ -30,11 +30,12 @@ process.env.STRIPE_SECRET_KEY = stripeKey;
 process.env.STRIPE_WEBHOOK_SECRET ??= 'whsec_local_placeholder';
 process.env.FRONTEND_URL ??= 'http://localhost:3000';
 process.env.ACADEMY_UPLOAD_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'academy-local-'));
+process.env.SUPERADMIN_PASSWORD = 'LocalAdmin#2026'; // throwaway DB only; must match ACCOUNTS.admin below
 delete process.env.MONGODB_URL;
 
 /** Accounts for manual testing. These exist only inside this throwaway database. */
 const ACCOUNTS = {
-  admin: { email: 'mathiasschulze@me.com', password: 'Test@123', note: 'studio admin (created by the real seedSuperAdmin)' },
+  admin: { email: 'mathiasschulze@me.com', password: 'LocalAdmin#2026', note: 'studio admin (created by the real seedSuperAdmin)' },
   student: { email: 'student@academy.test', password: 'Student#2026', note: 'owns the demo course and the demo book' },
   visitor: { email: 'visitor@academy.test', password: 'Visitor#2026', note: 'signed in, owns nothing' },
 };

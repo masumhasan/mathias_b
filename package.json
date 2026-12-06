@@ -4,13 +4,13 @@
   "description": "EUVisaAdvice email management and AI chat backend",
   "main": "dist/server.js",
   "scripts": {
-    "build": "tsc",
-    "start": "node dist/server.js",
-    "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
+    "build": "node init && tsc",
+    "start": "node init && node dist/server.js",
+    "dev": "node init && ts-node-dev --respawn --transpile-only src/server.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src --ext .ts",
     "test:academy": "node -r ts-node/register/transpile-only --test --test-concurrency=1 tests/academy/*.test.ts",
-    "dev:local": "ts-node --transpile-only scripts/dev-local.ts",
+    "dev:local": "node init && ts-node --transpile-only scripts/dev-local.ts",
     "seed:playbook": "ts-node --transpile-only scripts/seed-visa-playbook.ts"
   },
   "dependencies": {
