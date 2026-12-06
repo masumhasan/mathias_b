@@ -16,7 +16,8 @@ router.post(
   '/uploads/:kind',
   (req: Request, res: Response, next: NextFunction) => {
     const kind = req.params.kind;
-    if (!(kind in UPLOAD_RULES)) return next(createError('Unknown upload kind.', 404));
+    // hasOwnProperty, not `in`: "constructor" or "__proto__" must not pass as an upload kind.
+    if (!Object.prototype.hasOwnProperty.call(UPLOAD_RULES, kind)) return next(createError('Unknown upload kind.', 404));
     uploaders[kind as UploadKind](req, res, next);
   },
   asyncHandler(async (req: Request, res: Response) => {

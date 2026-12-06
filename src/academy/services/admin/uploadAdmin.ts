@@ -37,6 +37,9 @@ export async function registerUpload(
     kind,
     status: 'uploaded',
     ownerId,
+  }).catch(async (err: unknown) => {
+    await fs.rm(file.path, { force: true }); // do not orphan the temp file if the record cannot be saved
+    throw err;
   });
 
   try {

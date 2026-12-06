@@ -17,6 +17,9 @@ async function start(): Promise<void> {
   await seedSuperAdmin();
 
   const server = http.createServer(app);
+  // shortcut: Node's default 5-minute cap on receiving a request would cut a 2 GB video upload on a normal
+  // connection; one server-wide value (60 min) because Node has no per-route cap. Lower it if uploads move to cloud storage.
+  server.requestTimeout = parseInt(process.env.REQUEST_TIMEOUT_MS || '3600000', 10);
 
   server.listen(PORT, () => {
     logger.info(`Server listening on port ${PORT}`, {

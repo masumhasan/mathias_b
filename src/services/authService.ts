@@ -1,3 +1,4 @@
+import { randomInt, timingSafeEqual } from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { User, IUser } from '../models/User';
@@ -66,7 +67,11 @@ function toPublicUser(user: IUser): PublicUser {
 }
 
 function generateOtp(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return randomInt(100000, 1000000).toString();
+}
+
+function sameOtp(stored: string | undefined, given: string): boolean {
+  return !!stored && stored.length === given.length && timingSafeEqual(Buffer.from(stored), Buffer.from(given));
 }
 
 function getJwtSecret(): string {
@@ -190,30 +195,25 @@ export async function verifyOtp(
   if (!user) throw createError('No pending registration found for this email.', 404);
   if (user.emailVerified) throw createError('This email is already verified. Please log in.', 409);
 
-  if (user.otpAttempts >= 5) {
-    throw createError('Too many incorrect attempts. Please request a new code.', 429);
-  }
-
   if (!user.otpCode || !user.otpExpiresAt || user.otpExpiresAt.getTime() < Date.now()) {
     throw createError('This code has expired. Please request a new one.', 400);
   }
 
-  if (user.otpCode !== otp) {
-    user.otpAttempts += 1;
-    await user.save();
-    throw createError('Incorrect verification code.', 400);
-  }
+  // Count the guess atomically BEFORE comparing: parallel guesses cannot all see "attempts < 5".
+  const claimed = await User.findOneAndUpdate({ _id: user._id, otpAttempts: { $not: { $gte: 5 } } }, { $inc: { otpAttempts: 1 } }, { new: true });
+  if (!claimed) throw createError('Too many incorrect attempts. Please request a new code.', 429);
+  if (!sameOtp(claimed.otpCode, otp)) throw createError('Incorrect verification code.', 400);
 
-  user.emailVerified = true;
-  user.otpCode = undefined;
-  user.otpExpiresAt = undefined;
-  user.otpAttempts = 0;
-  await user.save();
+  claimed.emailVerified = true;
+  claimed.otpCode = undefined;
+  claimed.otpExpiresAt = undefined;
+  claimed.otpAttempts = 0;
+  await claimed.save();
 
-  const token = signToken(user);
+  const token = signToken(claimed);
   logger.info('Email verified', { email });
 
-  return { token, user: toPublicUser(user) };
+  return { token, user: toPublicUser(claimed) };
 }
 
 export async function loginUser(
@@ -305,28 +305,23 @@ export async function resetPassword(
 
   if (!user) throw createError('No account found for this email.', 404);
 
-  if (user.resetOtpAttempts >= 5) {
-    throw createError('Too many incorrect attempts. Please request a new code.', 429);
-  }
-
   if (!user.resetOtpCode || !user.resetOtpExpiresAt || user.resetOtpExpiresAt.getTime() < Date.now()) {
     throw createError('This code has expired. Please request a new one.', 400);
   }
 
-  if (user.resetOtpCode !== otp) {
-    user.resetOtpAttempts += 1;
-    await user.save();
-    throw createError('Incorrect verification code.', 400);
-  }
+  // Count the guess atomically BEFORE comparing: parallel guesses cannot all see "attempts < 5".
+  const claimed = await User.findOneAndUpdate({ _id: user._id, resetOtpAttempts: { $not: { $gte: 5 } } }, { $inc: { resetOtpAttempts: 1 } }, { new: true });
+  if (!claimed) throw createError('Too many incorrect attempts. Please request a new code.', 429);
+  if (!sameOtp(claimed.resetOtpCode, otp)) throw createError('Incorrect verification code.', 400);
 
-  user.passwordHash = await bcrypt.hash(newPassword, 10);
-  user.resetOtpCode = undefined;
-  user.resetOtpExpiresAt = undefined;
-  user.resetOtpAttempts = 0;
-  await user.save();
+  claimed.passwordHash = await bcrypt.hash(newPassword, 10);
+  claimed.resetOtpCode = undefined;
+  claimed.resetOtpExpiresAt = undefined;
+  claimed.resetOtpAttempts = 0;
+  await claimed.save();
 
-  const token = signToken(user);
+  const token = signToken(claimed);
   logger.info('Password reset completed', { email });
 
-  return { token, user: toPublicUser(user) };
+  return { token, user: toPublicUser(claimed) };
 }

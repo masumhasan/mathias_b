@@ -3,7 +3,8 @@ import Stripe from 'stripe';
 import { stripe, mapStripeStatus } from '../services/stripeService';
 import { User } from '../models/User';
 import { Package } from '../models/Package';
-import { fulfillSession, expireSession, handleRefund } from '../academy/services/fulfillmentService';
+import logger from '../utils/logger';
+import { fulfillSession, expireSession, handleRefund, handleDisputeOpened, handleDisputeClosed } from '../academy/services/fulfillmentService';
 
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET ?? '';
 
@@ -14,6 +15,12 @@ async function tierFromPriceId(priceId: string): Promise<string | null> {
 }
 
 export async function stripeWebhookHandler(req: Request, res: Response): Promise<void> {
+  if (!WEBHOOK_SECRET) {
+    // An empty secret would let anyone forge a valid signature, so refuse every event until it is set.
+    logger.error('STRIPE_WEBHOOK_SECRET is not set: webhook rejected.');
+    res.status(503).json({ error: 'Webhook not configured.' });
+    return;
+  }
   const sig = req.headers['stripe-signature'];
   if (!sig) {
     res.status(400).json({ error: 'Missing stripe-signature header.' });
@@ -138,6 +145,15 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
 
       case 'charge.refunded':
         await handleRefund(event.data.object);
+        break;
+
+      case 'charge.dispute.created':
+      case 'charge.dispute.updated':
+        await handleDisputeOpened(event.data.object);
+        break;
+
+      case 'charge.dispute.closed':
+        await handleDisputeClosed(event.data.object);
         break;
 
       default:

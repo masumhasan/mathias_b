@@ -9,7 +9,7 @@ import type { IOrder, ItemKind } from '../models/Order';
 import { hasEnrollment } from './accessService';
 import { grantEnrollment } from './enrollmentService';
 import { expireSession, fulfillSession } from './fulfillmentService';
-import { FRONTEND_URL } from '../config';
+import { FRONTEND_URL, TERMS_VERSION } from '../config';
 import logger from '../../utils/logger';
 
 const STRIPE_MIN_CENTS = 50; // Stripe cannot charge less than 0.50
@@ -81,7 +81,7 @@ async function reopenSession(userId: string, kind: ItemKind, itemId: Types.Objec
  * Creates a pending Order and a Stripe Checkout session for one course or book.
  * The price is read from our database here; the client only says WHAT to buy.
  */
-export async function createCheckout(userId: string, kind: ItemKind, itemId: Types.ObjectId) {
+export async function createCheckout(userId: string, kind: ItemKind, itemId: Types.ObjectId, acceptedTerms: boolean) {
   const item = await loadSellable(kind, itemId);
   if (await hasEnrollment(userId, kind, itemId)) throw createError('You already own this item.', 409, 'ALREADY_OWNED');
 
@@ -90,6 +90,9 @@ export async function createCheckout(userId: string, kind: ItemKind, itemId: Typ
     await grantEnrollment(userId, kind, itemId, { source: 'free' });
     return { url: `${FRONTEND_URL}/my-learning`, orderId: null, free: true };
   }
+
+  // EU digital content: the buyer must expressly agree to immediate access and the loss of the withdrawal right.
+  if (!acceptedTerms) throw createError('Please accept the terms to continue.', 422, 'TERMS_REQUIRED');
 
   const open = await reopenSession(userId, kind, itemId);
   if (open) return open;
@@ -103,6 +106,8 @@ export async function createCheckout(userId: string, kind: ItemKind, itemId: Typ
     amountCents: item.priceCents,
     currency: item.currency,
     provider: 'stripe',
+    termsAcceptedAt: new Date(),
+    termsVersion: TERMS_VERSION,
   });
 
   try {
@@ -113,6 +118,7 @@ export async function createCheckout(userId: string, kind: ItemKind, itemId: Typ
       payment_method_types: ['card'],
       allow_promotion_codes: true,
       invoice_creation: { enabled: true }, // gives the buyer a downloadable PDF invoice
+      custom_text: { submit: { message: 'By paying you confirm immediate access to this digital content and that your right of withdrawal ends once access begins.' } },
       expires_at: Math.floor(Date.now() / 1000) + SESSION_MINUTES * 60,
       line_items: [
         {

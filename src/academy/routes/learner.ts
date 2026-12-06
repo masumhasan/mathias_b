@@ -4,7 +4,7 @@ import { authed } from '../middleware/auth';
 import { AttemptSchema, CheckoutSchema, ProgressSchema, SubmissionSchema } from '../schemas';
 import { checkoutLimiter, quizLimiter } from '../middleware/limits';
 import { createCheckout, getInvoiceUrl, getOrderForUser, listOrdersForUser } from '../services/checkoutService';
-import { getCertificate, listMyEnrollments } from '../services/learnService';
+import { listMyEnrollments } from '../services/learnService';
 import { submitAssignment } from '../services/submissionService';
 import { getLearnCurriculum, getLesson, recordProgress } from '../services/lessonService';
 import { submitAttempt } from '../services/quizService';
@@ -25,8 +25,8 @@ router.post(
   authed,
   checkoutLimiter,
   asyncHandler(async (req: Request, res: Response) => {
-    const { kind, itemId } = CheckoutSchema.parse(req.body);
-    res.status(201).json(await createCheckout(uid(req), kind, oid(itemId, 'Item')));
+    const { kind, itemId, acceptedTerms } = CheckoutSchema.parse(req.body);
+    res.status(201).json(await createCheckout(uid(req), kind, oid(itemId, 'Item'), acceptedTerms === true));
   }),
 );
 
@@ -67,14 +67,6 @@ router.get(
   authed,
   asyncHandler(async (req: Request, res: Response) => {
     res.json(await getLearnCurriculum(uid(req), req.params.slug.toLowerCase()));
-  }),
-);
-
-router.get(
-  '/learn/:slug/certificate',
-  authed,
-  asyncHandler(async (req: Request, res: Response) => {
-    res.json({ certificate: await getCertificate(uid(req), req.params.slug.toLowerCase()) });
   }),
 );
 

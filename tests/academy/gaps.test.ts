@@ -77,20 +77,6 @@ test('quiz lesson shows the learner their own previous attempts', async () => {
   assert.deepEqual(lesson.json.lesson.quiz.attempts.map((a: any) => a.passed), [true, false]); // newest first
 });
 
-test('certificate: only for an enrolled learner who finished every lesson', async () => {
-  assert.equal((await api('GET', '/learn/gaps/certificate', outsider.token)).status, 403);
-  const early = await api('GET', '/learn/gaps/certificate', student.token);
-  assert.equal(early.status, 409);
-  assert.equal(early.json.code, 'NOT_COMPLETE');
-
-  await api('POST', `/lessons/${ids.article}/progress`, student.token, { completed: true });
-  const ok = await api('GET', '/learn/gaps/certificate', student.token);
-  assert.equal(ok.status, 200);
-  assert.equal(ok.json.certificate.courseTitle, 'Gaps');
-  assert.ok(ok.json.certificate.certificateId);
-  assert.equal((await api('GET', '/learn/gaps/certificate', admin.token)).status, 403); // an admin preview earns nothing
-});
-
 test('free item: enrols at once without Stripe, and cannot be claimed twice', async () => {
   const free = await Course.create({ slug: 'free-one', title: 'Free One', priceCents: 0, status: 'published' });
   const first = await api('POST', '/checkout', outsider.token, { kind: 'course', itemId: String(free._id) });

@@ -1,7 +1,4 @@
 import { Types } from 'mongoose';
-import { createError } from '../../middleware/errorHandler';
-import { User } from '../../models/User';
-import { Lesson } from '../models/Lesson';
 import { Enrollment } from '../models/Enrollment';
 import { Course } from '../models/Course';
 import { Book } from '../models/Book';
@@ -78,31 +75,5 @@ export async function listMyEnrollments(userId: string) {
       downloadUrl: b.pdfAssetId ? `${signedMediaUrl(userId, b.pdfAssetId)}&download=1` : null,
       enrolledAt: grantedAt.get(String(b._id)),
     })),
-  };
-}
-
-/**
- * Certificate data for a finished course. Needs a real enrolment (an admin preview earns nothing)
- * and every lesson completed; quizzes only complete by passing, so this also proves the passes.
- */
-export async function getCertificate(userId: string, slug: string) {
-  const course = await Course.findOne({ slug }).select('title').lean();
-  if (!course) throw createError('Course not found.', 404);
-  const enrollment = await Enrollment.findOne({ userId, kind: 'course', itemId: course._id, revokedAt: null }).select('_id').lean();
-  if (!enrollment) throw createError('Enrol in this course to earn its certificate.', 403);
-
-  const [total, done, last, user] = await Promise.all([
-    Lesson.countDocuments({ courseId: course._id }),
-    LessonProgress.countDocuments({ userId, courseId: course._id, completed: true }),
-    LessonProgress.findOne({ userId, courseId: course._id, completed: true }).sort({ completedAt: -1 }).select('completedAt').lean(),
-    User.findById(userId).select('firstName lastName').lean(),
-  ]);
-  if (total === 0 || done < total) throw createError('Finish every lesson to receive your certificate.', 409, 'NOT_COMPLETE');
-
-  return {
-    certificateId: String(enrollment._id),
-    studentName: user ? `${user.firstName} ${user.lastName}`.trim() : '',
-    courseTitle: course.title,
-    completedAt: last?.completedAt ?? null,
   };
 }
