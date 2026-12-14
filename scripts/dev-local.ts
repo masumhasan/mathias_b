@@ -29,6 +29,7 @@ process.env.JWT_SECRET = 'local-dev-only-secret';
 process.env.STRIPE_SECRET_KEY = stripeKey;
 process.env.STRIPE_WEBHOOK_SECRET ??= 'whsec_local_placeholder';
 process.env.FRONTEND_URL ??= 'http://localhost:3000';
+process.env.STORAGE_DRIVER = 'memory'; // uploads stay in RAM, never in the real R2 bucket
 process.env.ACADEMY_UPLOAD_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'academy-local-'));
 process.env.SUPERADMIN_PASSWORD = 'LocalAdmin#2026'; // throwaway DB only; must match ACCOUNTS.admin below
 delete process.env.MONGODB_URL;

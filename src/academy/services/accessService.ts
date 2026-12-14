@@ -55,12 +55,13 @@ export async function canAccessAsset(userId: Id | undefined, asset: IMediaAsset)
 }
 
 async function checkAssetAccess(userId: Id, asset: IMediaAsset): Promise<boolean> {
-  if (await isAdmin(userId)) return true;
-
-  const [lessons, books] = await Promise.all([
-    Lesson.find({ $or: [{ assetId: asset._id }, { audioAssetId: asset._id }] }).select('courseId freePreview').lean(),
+  // One round of queries, not four in a row: every Range request of a video can land here.
+  const [admin, lessons, books] = await Promise.all([
+    isAdmin(userId),
+    Lesson.find({ $or: [{ assetId: asset._id }, { audioAssetId: asset._id }, { 'downloads.assetId': asset._id }] }).select('courseId freePreview').lean(),
     Book.find({ pdfAssetId: asset._id }).select('_id').lean(),
   ]);
+  if (admin) return true;
   for (const lesson of lessons) if (await canViewLesson(userId, lesson)) return true;
   for (const book of books) if (await hasEnrollment(userId, 'book', book._id)) return true;
   return false;

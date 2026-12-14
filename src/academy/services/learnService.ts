@@ -4,7 +4,7 @@ import { Course } from '../models/Course';
 import { Book } from '../models/Book';
 import { LessonProgress } from '../models/LessonProgress';
 import { lessonStats } from './catalogService';
-import { mediaPath, signedMediaUrl } from './mediaService';
+import { coverUrls, signedMediaUrl } from './mediaService';
 import { syncPendingOrders } from './checkoutService';
 
 interface ProgressRow {
@@ -48,6 +48,7 @@ export async function listMyEnrollments(userId: string) {
     progressByCourse(userId, courseIds),
   ]);
   const grantedAt = new Map(enrollments.map((e) => [String(e.itemId), e.grantedAt]));
+  const cover = await coverUrls([...courses, ...books].map((x) => x.coverAssetId));
 
   return {
     courses: courses.map((c) => {
@@ -59,7 +60,7 @@ export async function listMyEnrollments(userId: string) {
         title: c.title,
         categories: c.categories,
         format: c.format,
-        coverUrl: c.coverAssetId ? mediaPath(c.coverAssetId) : null,
+        coverUrl: cover(c.coverAssetId),
         lessonCount: total,
         completedCount: p?.done ?? 0,
         progressPct: percent(p?.done ?? 0, total),
@@ -71,7 +72,7 @@ export async function listMyEnrollments(userId: string) {
       id: b._id,
       slug: b.slug,
       title: b.title,
-      coverUrl: b.coverAssetId ? mediaPath(b.coverAssetId) : null,
+      coverUrl: cover(b.coverAssetId),
       downloadUrl: b.pdfAssetId ? `${signedMediaUrl(userId, b.pdfAssetId)}&download=1` : null,
       enrolledAt: grantedAt.get(String(b._id)),
     })),

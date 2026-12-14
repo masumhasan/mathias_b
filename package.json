@@ -11,9 +11,12 @@
     "lint": "eslint src --ext .ts",
     "test:academy": "node -r ts-node/register/transpile-only --test --test-concurrency=1 tests/academy/*.test.ts",
     "dev:local": "ts-node --transpile-only scripts/dev-local.ts",
+    "migrate:r2": "ts-node --transpile-only scripts/migrate-uploads-to-r2.ts",
     "seed:playbook": "ts-node --transpile-only scripts/seed-visa-playbook.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/lib-storage": "^3.1189.0",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",

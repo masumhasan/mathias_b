@@ -2,7 +2,7 @@ import path from 'path';
 
 const MB = 1024 * 1024;
 
-/** Outside dist/, so builds and redeploys never wipe uploaded media. */
+/** Staging only: an upload waits here for validation, then goes to Cloudflare R2 and the temp file is deleted. */
 export const UPLOAD_DIR = process.env.ACADEMY_UPLOAD_DIR
   ? path.resolve(process.env.ACADEMY_UPLOAD_DIR)
   : path.resolve(__dirname, '..', '..', 'uploads');

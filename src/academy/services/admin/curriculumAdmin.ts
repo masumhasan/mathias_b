@@ -64,6 +64,12 @@ export async function deleteModule(id: Types.ObjectId, confirmed = false): Promi
 }
 
 // ── lessons ──────────────────────────────────────────────────────────────────
+/** Every download must be a finished PDF upload; quizzes take none. */
+async function checkedDownloads(kind: string, list: { title: string; assetId: string }[]) {
+  if (list.length && kind === 'quiz') throw createError('Quiz lessons take no downloads.', 400);
+  return Promise.all(list.map(async (d) => ({ title: d.title, assetId: await assertAsset(d.assetId, ['pdf']) })));
+}
+
 async function removeLessonData(lessonId: Types.ObjectId): Promise<void> {
   const quiz = await Quiz.findOne({ lessonId }).select('_id').lean();
   await Promise.all([
@@ -82,15 +88,17 @@ export async function createLesson(moduleId: Types.ObjectId, input: z.infer<type
 
   const assetId = input.assetId ? await assertAsset(input.assetId, ['video']) : undefined;
   const audioAssetId = input.audioAssetId ? await assertAsset(input.audioAssetId, ['audio']) : undefined;
+  const downloads = await checkedDownloads(input.kind, input.downloads ?? []);
   const lesson = await Lesson.create({
     ...input,
     assetId,
     audioAssetId,
+    downloads,
     courseId: mod.courseId,
     moduleId,
     order: await nextOrder(Lesson, { moduleId }),
   });
-  await markPublished([assetId, audioAssetId]);
+  await markPublished([assetId, audioAssetId, ...downloads.map((d) => d.assetId)]);
   return lesson;
 }
 
@@ -98,8 +106,9 @@ export async function updateLesson(id: Types.ObjectId, input: z.infer<typeof Les
   const lesson = await Lesson.findById(id).select('kind').lean();
   if (!lesson) throw createError('Lesson not found.', 404);
 
-  const { assetId, audioAssetId, ...plain } = input;
+  const { assetId, audioAssetId, downloads, ...plain } = input;
   const set: Record<string, unknown> = { ...plain };
+  if (downloads) set.downloads = await checkedDownloads(lesson.kind, downloads);
   const unset: Record<string, 1> = {};
   if (assetId !== undefined && lesson.kind !== 'video') throw createError('Only video lessons take a file.', 400);
   if (assetId === null) unset.assetId = 1;
@@ -109,7 +118,7 @@ export async function updateLesson(id: Types.ObjectId, input: z.infer<typeof Les
   else if (audioAssetId) set.audioAssetId = await assertAsset(audioAssetId, ['audio']);
 
   const saved = await Lesson.findByIdAndUpdate(id, buildUpdate(set, unset), { new: true });
-  await markPublished([saved?.assetId, saved?.audioAssetId]);
+  await markPublished([saved?.assetId, saved?.audioAssetId, ...(saved?.downloads ?? []).map((d) => d.assetId)]);
   return saved as ILesson;
 }
 

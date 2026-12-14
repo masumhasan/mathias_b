@@ -12,7 +12,7 @@ The website calls the backend through `NEXT_PUBLIC_BACKEND_URL` (for example `ht
 ## 0. Before the first academy deploy
 
 1. **Change the superadmin password** (`mathiasschulze@me.com`) in the app. The old default is in public git history.
-2. **Back up on the server:** the backend `.env`, the website `.env.local`, and the `uploads/` folder.
+2. **Back up on the server:** the backend `.env`, the website `.env.local`, and, until `npm run migrate:r2 -- --yes` has been run, the old `uploads/` folder.
 3. **Website `.env.local` is no longer tracked in git.** When the commit that untracks it is pulled, git deletes the server's copy. Keep your backup and restore it after the pull.
 4. Never copy a local `.env` to the server: it holds test Stripe keys and `localhost` URLs.
 
@@ -31,7 +31,9 @@ The website calls the backend through `NEXT_PUBLIC_BACKEND_URL` (for example `ht
 | `OPENAI_API_KEY`, `OPENAI_MODEL`, `LEGAL_CHAT_MODEL` | Existing legal chat |
 | `PORT` | `5000` (also set in `ecosystem.config.js`) |
 | `SUPERADMIN_PASSWORD` | Only used if the admin account does not exist yet. At least 12 characters. Never overwrites an existing password |
-| `ACADEMY_UPLOAD_DIR` | Optional absolute path for uploaded media. Default is `mathias_b/uploads`, which is outside `dist/` and git-ignored, so deploys do not touch it |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_BUCKET_NAME` | Required. Cloudflare R2 holds all academy media (`academy/<kind>s/<yyyy>/<mm>/`). The server will not start without them |
+| `R2_PUBLIC_URL` | Optional. Public domain of the R2 bucket; cover images then load straight from Cloudflare. Set the same value in the website's environment (`next.config.ts` trusts it for `academy/images/**`). Videos/PDFs/audio never use it |
+| `ACADEMY_UPLOAD_DIR` | Optional temp folder where an upload waits while it is validated (needs room for one 2 GB video). Default `mathias_b/uploads`. Files are deleted after the R2 upload |
 | `REQUEST_TIMEOUT_MS` | Optional. Default 3600000 (60 min) so 2 GB uploads can finish |
 | `ACADEMY_ACCESS_CACHE_MS` | Optional. Default 15000 |
 

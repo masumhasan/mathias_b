@@ -15,6 +15,7 @@ process.env.STRIPE_SECRET_KEY = 'sk_test_dummy_for_unit_tests';
 process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test_secret';
 process.env.FRONTEND_URL = 'http://localhost:3000';
 process.env.ACADEMY_ACCESS_CACHE_MS = '0'; // tests assert that revoking access bites at once
+process.env.STORAGE_DRIVER = 'memory'; // never touch the real R2 bucket from tests
 process.env.ACADEMY_UPLOAD_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'academy-test-'));
 delete process.env.MONGODB_URL;
 

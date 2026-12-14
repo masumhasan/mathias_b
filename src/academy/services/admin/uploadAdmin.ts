@@ -3,17 +3,18 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import type { Types } from 'mongoose';
 import { MediaAsset, IMediaAsset, AssetKind } from '../../models/MediaAsset';
-import { mediaPath, signedMediaUrl } from '../mediaService';
+import { imageUrl, signedMediaUrl } from '../mediaService';
 import { Lesson } from '../../models/Lesson';
 import { Course } from '../../models/Course';
 import { Book } from '../../models/Book';
 import { storage } from '../../storage';
+import { mediaKey } from '../../storage/key';
 import { sniffMime } from '../../lib/fileSignature';
 import { UploadKind } from '../../config';
 import { createError } from '../../../middleware/errorHandler';
 import { Page, oid } from '../../lib/http';
 
-/** Validate a freshly uploaded temp file by its real bytes, then move it into storage. */
+/** Validate a freshly uploaded temp file by its real bytes, then upload it to storage (Cloudflare R2). */
 export async function registerUpload(
   kind: UploadKind,
   file: Express.Multer.File | undefined,
@@ -24,11 +25,12 @@ export async function registerUpload(
   const mime = await sniffMime(file.path, kind).catch(() => null);
   if (!mime) {
     await fs.rm(file.path, { force: true });
-    throw createError(`File content does not look like a valid ${kind}.`, 415);
+    const hint = kind === 'audio' ? ' It may be an M4A/WAV/other format that was only renamed to .mp3; export it as a real MP3.' : '';
+    throw createError(`File content does not look like a valid ${kind}.${hint}`, 415);
   }
 
   const ext = path.extname(file.originalname).toLowerCase();
-  const key = `${kind}/${randomUUID()}${ext}`;
+  const key = mediaKey(kind, randomUUID(), ext);
   const asset = await MediaAsset.create({
     storageKey: key,
     originalName: path.basename(file.originalname).slice(0, 255),
@@ -43,7 +45,7 @@ export async function registerUpload(
   });
 
   try {
-    await storage.adopt(file.path, key);
+    await storage.adopt(file.path, key, mime); // uploads to R2 and deletes the temp file
   } catch (err) {
     await Promise.all([asset.deleteOne(), fs.rm(file.path, { force: true })]);
     throw err;
@@ -80,7 +82,7 @@ export function assetDto(a: IMediaAsset, adminId: string) {
     size: a.size,
     status: a.status,
     createdAt: a.createdAt,
-    previewUrl: a.kind === 'image' ? mediaPath(a._id) : signedMediaUrl(adminId, a._id),
+    previewUrl: a.kind === 'image' ? imageUrl(a) : signedMediaUrl(adminId, a._id),
   };
 }
 
@@ -95,7 +97,7 @@ export async function deleteAsset(id: Types.ObjectId): Promise<void> {
   if (!asset) throw createError('Asset not found.', 404);
 
   const [lesson, course, book] = await Promise.all([
-    Lesson.exists({ $or: [{ assetId: id }, { audioAssetId: id }] }),
+    Lesson.exists({ $or: [{ assetId: id }, { audioAssetId: id }, { 'downloads.assetId': id }] }),
     Course.exists({ coverAssetId: id }),
     Book.exists({ $or: [{ coverAssetId: id }, { pdfAssetId: id }] }),
   ]);

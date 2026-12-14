@@ -1,17 +1,19 @@
 import type { Readable } from 'stream';
-import { LocalDiskStorage } from './localDisk';
-import { UPLOAD_DIR } from '../config';
+import { R2Storage } from './r2';
+import { MemoryStorage } from './memory';
 
 /**
- * Everything that touches media bytes goes through this interface, so moving
- * to S3/R2 later means writing one new driver and changing the line below.
+ * Everything that touches media bytes goes through this interface.
+ * Production storage is Cloudflare R2; there is no local-disk driver.
  */
 export interface StorageDriver {
-  /** Take ownership of a temp file that has already been validated. */
-  adopt(tempPath: string, key: string): Promise<void>;
+  /** Upload a validated temp file under `key`, then delete the temp file (also when the upload fails). */
+  adopt(tempPath: string, key: string, mime?: string): Promise<void>;
+  /** Rejects with an error named "NotFound" when the object does not exist. */
   size(key: string): Promise<number>;
-  read(key: string, range?: { start: number; end: number }): Readable;
+  read(key: string, range?: { start: number; end: number }): Promise<Readable>;
   remove(key: string): Promise<void>;
 }
 
-export const storage: StorageDriver = new LocalDiskStorage(UPLOAD_DIR);
+// STORAGE_DRIVER=memory is for the automated tests and `npm run dev:local` only (nothing persists).
+export const storage: StorageDriver = process.env.STORAGE_DRIVER === 'memory' ? new MemoryStorage() : new R2Storage();

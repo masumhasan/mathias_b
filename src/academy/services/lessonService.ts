@@ -5,6 +5,7 @@ import { CourseModule } from '../models/Module';
 import { Lesson, ILesson } from '../models/Lesson';
 import { Quiz, QuizAttempt } from '../models/Quiz';
 import { Submission } from '../models/Submission';
+import { MediaAsset } from '../models/MediaAsset';
 import { LessonProgress, ILessonProgress } from '../models/LessonProgress';
 import { canAccessCourse, canViewLesson } from './accessService';
 import { signedMediaUrl } from './mediaService';
@@ -92,6 +93,8 @@ export async function getLesson(userId: string, lesson: ILesson) {
   const attempts = quiz
     ? await QuizAttempt.find({ userId, quizId: quiz._id }).sort({ createdAt: -1 }).limit(5).select('scorePct passed createdAt').lean()
     : [];
+  const files = lesson.downloads?.length ? await MediaAsset.find({ _id: { $in: lesson.downloads.map((d) => d.assetId) } }).select('size').lean() : [];
+  const sizes = new Map(files.map((f) => [String(f._id), f.size]));
   const at = flat.findIndex((l) => String(l._id) === String(lesson._id));
   const mod = modules.find((m) => String(m._id) === String(lesson.moduleId));
   const teaching = mod?.lessons.filter((l) => l.kind !== 'quiz') ?? [];
@@ -112,6 +115,11 @@ export async function getLesson(userId: string, lesson: ILesson) {
     sources: lesson.sources ?? [],
     video: lesson.assetId ? { url: signedMediaUrl(userId, lesson.assetId) } : null,
     audio: lesson.audioAssetId ? { url: signedMediaUrl(userId, lesson.audioAssetId) } : null,
+    downloads: (lesson.downloads ?? []).map((d) => ({
+      title: d.title,
+      size: sizes.get(String(d.assetId)) ?? 0,
+      url: `${signedMediaUrl(userId, d.assetId)}&download=1`, // saved to disk, not opened inline
+    })),
     module: mod
       ? {
           number: moduleLabel(mod),

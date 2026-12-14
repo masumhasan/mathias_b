@@ -19,6 +19,7 @@ export interface ILesson extends Document {
   mistake?: string; // "the mistake that costs people months" callout
   checklist: string[]; // "do this before you move on"
   sources: { title: string; url: string }[];
+  downloads: { title: string; assetId: Types.ObjectId }[]; // PDF files learners can save (any non-quiz lesson)
 }
 
 const LessonSchema = new Schema<ILesson>({
@@ -37,6 +38,8 @@ const LessonSchema = new Schema<ILesson>({
   mistake: { type: String, maxlength: 2000 },
   checklist: { type: [String], default: [] },
   sources: { type: [{ _id: false, title: { type: String, required: true }, url: { type: String, required: true } }], default: [] },
+  downloads: { type: [{ _id: false, title: { type: String, required: true }, assetId: { type: Schema.Types.ObjectId, ref: 'AcademyMediaAsset', required: true } }], default: [] },
 });
+LessonSchema.index({ 'downloads.assetId': 1 }, { sparse: true });
 
 export const Lesson = mongoose.model<ILesson>('AcademyLesson', LessonSchema);

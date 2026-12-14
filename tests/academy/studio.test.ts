@@ -11,6 +11,7 @@ import { MediaAsset } from '../../src/academy/models/MediaAsset';
 import { Enrollment } from '../../src/academy/models/Enrollment';
 import { Book } from '../../src/academy/models/Book';
 import { User } from '../../src/models/User';
+import { storage } from '../../src/academy/storage';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 let env: Env;
@@ -85,8 +86,8 @@ test('uploads: real files accepted, spoofed or oversized files refused, names ne
   assert.equal(video.json.asset.status, 'ready');
   assert.equal(video.json.asset.mime, 'video/mp4');
   const doc = await MediaAsset.findById(ids.video);
-  assert.match(doc?.storageKey ?? '', /^video\/[0-9a-f-]{36}\.mp4$/);
-  assert.ok(fs.existsSync(path.join(process.env.ACADEMY_UPLOAD_DIR as string, 'files', doc?.storageKey as string)));
+  assert.match(doc?.storageKey ?? '', /^academy\/videos\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.mp4$/);
+  assert.equal(await storage.size(doc?.storageKey as string), MP4.length); // stored in the storage driver, not on local disk
   assert.equal((await env.call('GET', video.json.asset.previewUrl)).status, 200); // signed preview streams
 
   assert.equal((await upload('pdf', 'fake.pdf', Buffer.from('<html><script>alert(1)</script></html>'))).status, 415); // bytes lie

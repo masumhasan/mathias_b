@@ -190,3 +190,32 @@ test('checklist ticks are saved per learner and the module check count reaches t
   const m1 = tree.modules[0];
   assert.equal(m1.lessonCount, m1.lessons.filter((l: any) => l.kind !== 'quiz').length);
 });
+
+test('lesson downloads: PDF only, saved via a signed link, learner-only, blocks asset deletion', async () => {
+  const pdf = new FormData();
+  pdf.append('file', new Blob([Buffer.from('%PDF-1.4\n%test')]), 'checklist.pdf');
+  const up = await env.call('POST', '/api/academy/admin/uploads/pdf', { token: admin.token, raw: pdf });
+  assert.equal(up.status, 201);
+  const audio = new FormData();
+  audio.append('file', new Blob([Buffer.concat([Buffer.from('ID3'), Buffer.alloc(64, 1)])]), 'a.mp3');
+  const mp3 = await env.call('POST', '/api/academy/admin/uploads/audio', { token: admin.token, raw: audio });
+
+  const mod = `/modules/${ids.module}/lessons`;
+  const files = [{ title: 'Document checklist', assetId: up.json.asset.id }];
+  assert.equal((await adm('POST', mod, { kind: 'quiz', title: 'Q', downloads: files })).status, 400); // quizzes take none
+  assert.equal((await adm('POST', mod, { kind: 'article', title: 'A', downloads: [{ title: 'x', assetId: mp3.json.asset.id }] })).status, 400); // not a PDF
+  const made = await adm('POST', mod, { kind: 'article', title: 'With file', downloads: files });
+  assert.equal(made.status, 201);
+
+  const lesson = (await api('GET', `/lessons/${made.json.lesson._id}`, student.token)).json.lesson;
+  assert.equal(lesson.downloads[0].title, 'Document checklist');
+  assert.equal(lesson.downloads[0].size, up.json.asset.size);
+  const file = await env.call('GET', lesson.downloads[0].url);
+  assert.equal(file.status, 200);
+  assert.equal((await env.call('GET', `/api/academy/media/${up.json.asset.id}`)).status, 401); // not public
+  assert.equal((await api('GET', `/lessons/${made.json.lesson._id}`, outsider.token)).status, 403);
+  assert.equal((await adm('DELETE', `/uploads/${up.json.asset.id}`)).status, 409); // in use
+
+  assert.equal((await adm('PATCH', `/lessons/${made.json.lesson._id}`, { downloads: [] })).status, 200); // detach
+  assert.equal((await adm('DELETE', `/uploads/${up.json.asset.id}`)).status, 200);
+});

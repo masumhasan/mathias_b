@@ -6,7 +6,7 @@ import path from 'path';
 import { parseRange } from '../../src/academy/lib/range';
 import { sniffMime } from '../../src/academy/lib/fileSignature';
 import { slugify } from '../../src/academy/lib/http';
-import { LocalDiskStorage } from '../../src/academy/storage/localDisk';
+import { mediaKey } from '../../src/academy/storage/key';
 
 test('parseRange: open, closed, suffix and clamped ranges', () => {
   assert.equal(parseRange(undefined, 100), null);
@@ -43,23 +43,9 @@ test('sniffMime trusts bytes, not names', async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test('LocalDiskStorage: adopt, ranged read, remove, and path-escape guard', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'store-'));
-  const store = new LocalDiskStorage(root);
-  const tmp = path.join(root, 'incoming-file');
-  await fs.writeFile(tmp, '0123456789');
-
-  await store.adopt(tmp, 'video/x.mp4');
-  assert.equal(await store.size('video/x.mp4'), 10);
-
-  const chunks: Buffer[] = [];
-  for await (const c of store.read('video/x.mp4', { start: 2, end: 4 })) chunks.push(c as Buffer);
-  assert.equal(Buffer.concat(chunks).toString(), '234');
-
-  await store.remove('video/x.mp4');
-  await assert.rejects(store.size('video/x.mp4'));
-  await assert.rejects(store.size('../../etc/passwd'), /Invalid storage key/);
-  await fs.rm(root, { recursive: true, force: true });
+test('mediaKey: bucket folders are academy/<kind>s/<yyyy>/<mm>/', () => {
+  assert.equal(mediaKey('video', 'abc', '.mp4', new Date('2026-12-05T10:00:00Z')), 'academy/videos/2026/12/abc.mp4');
+  assert.equal(mediaKey('pdf', 'abc', '.pdf', new Date('2027-01-31T23:00:00Z')), 'academy/pdfs/2027/01/abc.pdf');
 });
 
 test('slugify strips accents and punctuation', () => {

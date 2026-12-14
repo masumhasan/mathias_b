@@ -3,11 +3,9 @@ import { Course } from '../models/Course';
 import { CourseModule } from '../models/Module';
 import { Lesson } from '../models/Lesson';
 import { Book, IBook } from '../models/Book';
-import { mediaPath } from './mediaService';
+import { coverUrls } from './mediaService';
 import { createError } from '../../middleware/errorHandler';
 import { escapeRegex, Page } from '../lib/http';
-
-const cover = (id?: Types.ObjectId): string | null => (id ? mediaPath(id) : null);
 
 interface CourseFilter {
   category?: string;
@@ -39,7 +37,7 @@ export async function listCourses(filter: CourseFilter, { skip, limit }: Page) {
     Course.find(match).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
     Course.countDocuments(match),
   ]);
-  const stats = await lessonStats(courses.map((c) => c._id));
+  const [stats, cover] = await Promise.all([lessonStats(courses.map((c) => c._id)), coverUrls(courses.map((c) => c.coverAssetId))]);
 
   const items = courses.map((c) => ({
     id: c._id,
@@ -68,9 +66,10 @@ export async function getCourseDetail(slug: string) {
   const course = await Course.findOne({ slug, status: 'published' }).lean();
   if (!course) throw createError('Course not found.', 404);
 
-  const [modules, lessons] = await Promise.all([
+  const [modules, lessons, cover] = await Promise.all([
     CourseModule.find({ courseId: course._id }).sort({ order: 1 }).lean(),
     Lesson.find({ courseId: course._id }).sort({ order: 1 }).select('moduleId kind title order freePreview durationSec').lean(),
+    coverUrls([course.coverAssetId]),
   ]);
 
   const byModule = new Map<string, typeof lessons>();
@@ -109,7 +108,7 @@ export async function getCourseDetail(slug: string) {
   };
 }
 
-const publicBook = (b: IBook) => ({
+const publicBook = (b: IBook, cover: (id?: Types.ObjectId) => string | null) => ({
   id: b._id,
   slug: b.slug,
   title: b.title,
@@ -126,11 +125,12 @@ export async function listBooks({ skip, limit }: Page) {
     Book.find({ status: 'published' }).sort({ createdAt: -1 }).skip(skip).limit(limit),
     Book.countDocuments({ status: 'published' }),
   ]);
-  return { items: books.map(publicBook), total };
+  const cover = await coverUrls(books.map((b) => b.coverAssetId));
+  return { items: books.map((b) => publicBook(b, cover)), total };
 }
 
 export async function getBook(slug: string) {
   const book = await Book.findOne({ slug, status: 'published' });
   if (!book) throw createError('Book not found.', 404);
-  return publicBook(book);
+  return publicBook(book, await coverUrls([book.coverAssetId]));
 }

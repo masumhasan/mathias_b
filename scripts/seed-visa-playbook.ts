@@ -6,7 +6,7 @@
  *
  *   npm run seed:playbook -- --yes
  *
- * It writes to the database named by MONGODB_URL in .env (and copies the MP3s into the upload folder),
+ * It writes to the database named by MONGODB_URL in .env (and uploads the MP3s to Cloudflare R2),
  * so it refuses to run without --yes and prints the target first. Running it twice does nothing.
  */
 import 'dotenv/config';

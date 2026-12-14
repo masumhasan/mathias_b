@@ -82,6 +82,7 @@ export const LessonCreateSchema = z.object({
   checklist: z.array(str(500).min(1)).max(30).optional(),
   // http(s) only: these become links, and z.string().url() alone would accept javascript:
   sources: z.array(z.object({ title: str(300).min(1), url: z.string().trim().max(500).regex(/^https?:\/\//i, 'Use a full http(s) link.') })).max(30).optional(),
+  downloads: z.array(z.object({ title: str(200).min(1), assetId: objectId })).max(20).optional(),
 });
 export const LessonUpdateSchema = LessonCreateSchema.omit({ kind: true }).partial();
 

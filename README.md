@@ -34,7 +34,7 @@ src/academy/   models, routes, services, storage driver for the academy (mounted
 src/routes/    main-site routes, incl. the Stripe webhook (/api/stripe/webhook)
 src/services/  main-site services (auth, Stripe, OpenAI, mail)
 tests/academy/ academy tests
-uploads/       private media (git-ignored, outside dist/)
+uploads/       temp staging for uploads in flight (media itself lives in Cloudflare R2)
 ```
 
 ## Deploying
