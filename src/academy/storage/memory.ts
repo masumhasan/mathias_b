@@ -19,6 +19,14 @@ export class MemoryStorage implements StorageDriver {
     }
   }
 
+  async presignUpload(key: string, _mime: string): Promise<string> {
+    return `memory://upload/${encodeURIComponent(key)}`;
+  }
+
+  async presignRead(key: string, _mime: string, _disposition: string): Promise<string> {
+    return `memory://read/${encodeURIComponent(key)}`;
+  }
+
   size(key: string): Promise<number> {
     return this.lookup(key).then((b) => b.length);
   }

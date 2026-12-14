@@ -9,6 +9,10 @@ import { MemoryStorage } from './memory';
 export interface StorageDriver {
   /** Upload a validated temp file under `key`, then delete the temp file (also when the upload fails). */
   adopt(tempPath: string, key: string, mime?: string): Promise<void>;
+  /** Create a short-lived URL for a browser to upload directly to object storage. */
+  presignUpload(key: string, mime: string): Promise<string>;
+  /** Create a short-lived URL for a browser to fetch a protected object directly from storage. */
+  presignRead(key: string, mime: string, disposition: string): Promise<string>;
   /** Rejects with an error named "NotFound" when the object does not exist. */
   size(key: string): Promise<number>;
   read(key: string, range?: { start: number; end: number }): Promise<Readable>;

@@ -80,6 +80,22 @@ export async function streamAsset(
     return;
   }
 
+  const filename = encodeURIComponent(asset.originalName);
+  const disposition = `${opts.download ? 'attachment' : 'inline'}; filename*=UTF-8''${filename}`;
+  if (process.env.VERCEL && asset.kind !== 'image') {
+    try {
+      await storage.size(asset.storageKey);
+    } catch (err) {
+      if (!['NotFound', 'NoSuchKey'].includes((err as Error).name)) throw err;
+      throw createError('File is missing from storage.', 404);
+    }
+    const url = await storage.presignRead(asset.storageKey, asset.mime, disposition);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.redirect(307, url);
+    return;
+  }
+
   // Open the object before sending any header, so a missing file is still a clean 404.
   let body: Readable;
   try {
@@ -89,10 +105,9 @@ export async function streamAsset(
     throw createError('File is missing from storage.', 404);
   }
 
-  const filename = encodeURIComponent(asset.originalName);
   res.setHeader('Content-Type', asset.mime);
   res.setHeader('Accept-Ranges', 'bytes');
-  res.setHeader('Content-Disposition', `${opts.download ? 'attachment' : 'inline'}; filename*=UTF-8''${filename}`);
+  res.setHeader('Content-Disposition', disposition);
   res.setHeader('Cache-Control', asset.kind === 'image' ? 'public, max-age=3600' : 'private, no-store');
   // helmet defaults to same-origin; the site is on another origin and embeds this directly.
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');

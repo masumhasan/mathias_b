@@ -4,7 +4,7 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { parseRange } from '../../src/academy/lib/range';
-import { sniffMime } from '../../src/academy/lib/fileSignature';
+import { sniffMime, sniffMimeFromBytes } from '../../src/academy/lib/fileSignature';
 import { slugify } from '../../src/academy/lib/http';
 import { mediaKey } from '../../src/academy/storage/key';
 
@@ -40,6 +40,8 @@ test('sniffMime trusts bytes, not names', async () => {
   assert.equal(await sniffMime(png, 'image'), 'image/png');
   assert.equal(await sniffMime(html, 'pdf'), null);
   assert.equal(await sniffMime(pdf, 'video'), null);
+  assert.equal(sniffMimeFromBytes(Buffer.from('%PDF-1.7\nxxxxxxxx'), 'pdf'), 'application/pdf');
+  assert.equal(sniffMimeFromBytes(Buffer.from('<html>xxxxxxxx'), 'pdf'), null);
   await fs.rm(dir, { recursive: true, force: true });
 });
 
