@@ -14,10 +14,25 @@ import servicesRoutes from './routes/services';
 import stripeRoutes from './routes/stripe';
 import academyRoutes from './academy/routes';
 import { stripeWebhookHandler } from './routes/stripeWebhook';
+import { connectDatabase } from './config/database';
+import { seedSuperAdmin } from './services/seedAdminService';
 
 const app = express();
+let vercelInitialization: Promise<void> | null = null;
 
-// Trust the first proxy (e.g., AWS ALB, Nginx) so rate limits use the real client IP
+function initializeVercelInstance(): Promise<void> {
+  if (!vercelInitialization) {
+    vercelInitialization = connectDatabase()
+      .then(seedSuperAdmin)
+      .catch((err: unknown) => {
+        vercelInitialization = null;
+        throw err;
+      });
+  }
+  return vercelInitialization;
+}
+
+// Trust the first platform proxy so rate limits use the real client IP.
 app.set('trust proxy', 1);
 
 const allowedOrigins = process.env.ALLOWED_ORIGINS
@@ -57,6 +72,12 @@ app.use(
     allowedHeaders: ['Content-Type', 'Authorization'],
   }),
 );
+
+if (process.env.VERCEL) {
+  app.use((_req, _res, next) => {
+    void initializeVercelInstance().then(() => next(), next);
+  });
+}
 
 // ── Stripe webhook MUST receive raw body — register before express.json() ──
 app.post('/api/stripe/webhook', express.raw({ type: '*/*' }), stripeWebhookHandler);

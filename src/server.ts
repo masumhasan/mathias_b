@@ -1,14 +1,11 @@
 import 'dotenv/config';
 import http from 'http';
-import cron from 'node-cron';
 import app from './app';
 import { connectDatabase, disconnectDatabase } from './config/database';
-import { emailSyncService } from './services/emailSyncService';
 import { seedSuperAdmin } from './services/seedAdminService';
 import logger from './utils/logger';
 
 const PORT = parseInt(process.env.PORT || '3005', 10);
-const SYNC_SCHEDULE = process.env.SYNC_SCHEDULE || '0 0 * * *'; // Every 24 hours (daily at midnight)
 
 async function start(): Promise<void> {
   await connectDatabase();
@@ -27,28 +24,6 @@ async function start(): Promise<void> {
       port: PORT,
     });
   });
-
-  const emailSyncEnabled = process.env.EMAIL_SYNC_ENABLED === 'true';
-
-  if (emailSyncEnabled) {
-    // Initial sync on startup — runs in background, does not block server start
-    logger.info('Starting initial email sync...');
-    emailSyncService.sync().catch((err: Error) =>
-      logger.error('Initial sync error', { error: err.message }),
-    );
-
-    // 24-hour recurring sync
-    cron.schedule(SYNC_SCHEDULE, () => {
-      logger.info('Scheduled sync triggered');
-      emailSyncService.sync().catch((err: Error) =>
-        logger.error('Scheduled sync error', { error: err.message }),
-      );
-    });
-
-    logger.info(`Email sync scheduled: ${SYNC_SCHEDULE}`);
-  } else {
-    logger.info('Email sync is disabled via EMAIL_SYNC_ENABLED configuration');
-  }
 
   // Graceful shutdown — synchronous signal handler, disconnect happens inside server.close callback
   const shutdown = (signal: string): void => {

@@ -1,8 +1,9 @@
 import fs from 'fs';
 import fsp from 'fs/promises';
 import type { Readable } from 'stream';
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { StorageDriver } from './index';
 
 function need(name: string): string {
@@ -35,6 +36,28 @@ export class R2Storage implements StorageDriver {
     } finally {
       await fsp.rm(tempPath, { force: true });
     }
+  }
+
+  async presignUpload(key: string, mime: string): Promise<string> {
+    return getSignedUrl(
+      this.client,
+      new PutObjectCommand({ Bucket: this.bucket, Key: key, ContentType: mime }),
+      { expiresIn: 900 },
+    );
+  }
+
+  async presignRead(key: string, mime: string, disposition: string): Promise<string> {
+    return getSignedUrl(
+      this.client,
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        ResponseContentType: mime,
+        ResponseContentDisposition: disposition,
+        ResponseCacheControl: 'private, no-store',
+      }),
+      { expiresIn: 300 },
+    );
   }
 
   async size(key: string): Promise<number> {

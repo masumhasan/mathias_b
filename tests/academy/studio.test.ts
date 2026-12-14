@@ -36,7 +36,15 @@ before(async () => {
 after(() => env.stop());
 
 test('guard: anonymous is 401, a student is 403, an admin is in', async () => {
-  for (const [m, u] of [['GET', '/courses'], ['POST', '/courses'], ['GET', '/students'], ['GET', '/orders'], ['GET', '/uploads'], ['POST', '/enrollments']]) {
+  for (const [m, u] of [
+    ['GET', '/courses'],
+    ['POST', '/courses'],
+    ['GET', '/students'],
+    ['GET', '/orders'],
+    ['GET', '/uploads'],
+    ['POST', '/uploads/video/direct'],
+    ['POST', '/enrollments'],
+  ]) {
     assert.equal((await env.call(m, `/api/academy/admin${u}`)).status, 401, `${m} ${u} anon`);
     assert.equal((await A(m, u, {}, student.token)).status, 403, `${m} ${u} student`);
   }
@@ -105,6 +113,41 @@ test('uploads: real files accepted, spoofed or oversized files refused, names ne
   ids.image = img.json.asset.id;
   ids.pdf = (await upload('pdf', 'book.pdf', PDF)).json.asset.id;
   assert.equal((await A('GET', '/uploads?kind=image')).json.items.length, 1);
+});
+
+test('direct uploads: accept only valid metadata and keep incomplete objects unusable', async () => {
+  const started = await A('POST', '/uploads/video/direct', { originalName: 'lesson.mp4', size: MP4.length });
+  assert.equal(started.status, 201);
+  assert.match(started.json.url, /^memory:\/\/upload\//);
+
+  const pending = await MediaAsset.findById(started.json.id);
+  assert.equal(pending?.status, 'uploaded');
+  assert.equal((await A('POST', `/uploads/${started.json.id}/direct/complete`)).status, 409);
+
+  const tempPath = path.join(process.env.ACADEMY_UPLOAD_DIR as string, `direct-${Date.now()}.tmp`);
+  fs.writeFileSync(tempPath, MP4);
+  await storage.adopt(tempPath, pending?.storageKey as string);
+  const completed = await A('POST', `/uploads/${started.json.id}/direct/complete`);
+  assert.equal(completed.status, 200);
+  assert.equal(completed.json.asset.status, 'ready');
+  assert.equal(completed.json.asset.mime, 'video/mp4');
+  assert.equal((await A('DELETE', `/uploads/${started.json.id}`)).status, 200);
+
+  const abandoned = await A('POST', '/uploads/video/direct', { originalName: 'abandoned.mp4', size: MP4.length });
+  assert.equal(abandoned.status, 201);
+  assert.equal((await A('DELETE', `/uploads/${abandoned.json.id}/direct`)).status, 204);
+  assert.equal(await MediaAsset.exists({ _id: abandoned.json.id }), null);
+
+  const forged = await A('POST', '/uploads/video/direct', { originalName: 'not-a-video.mp4', size: PNG.length });
+  const forgedAsset = await MediaAsset.findById(forged.json.id);
+  const forgedPath = path.join(process.env.ACADEMY_UPLOAD_DIR as string, `forged-${Date.now()}.tmp`);
+  fs.writeFileSync(forgedPath, PNG);
+  await storage.adopt(forgedPath, forgedAsset?.storageKey as string);
+  assert.equal((await A('POST', `/uploads/${forged.json.id}/direct/complete`)).status, 415);
+  assert.equal(await MediaAsset.exists({ _id: forged.json.id }), null);
+
+  assert.equal((await A('POST', '/uploads/video/direct', { originalName: 'lesson.pdf', size: MP4.length })).status, 415);
+  assert.equal((await A('POST', '/uploads/video/direct', { originalName: 'lesson.mp4', size: 0 })).status, 400);
 });
 
 test('attaching media: kinds are enforced, attached files become published and cannot be deleted', async () => {
